@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ex-Libris — Carnet de Lecture</title>
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f8f5f0;
+    --card: #ffffff;
+    --text: #2c2623;
+    --muted: #786e68;
+    --primary: #8c583a;
+    --primary-light: #f2e8e1;
+    --border: #e5ddd5;
+    --accent: #3d6b58;
+    --danger: #b83b3b;
+    --star: #e5a93b;
+  }
+  [data-theme="dark"] {
+    --bg: #181615;
+    --card: #24211f;
+    --text: #f0ebe6;
+    --muted: #a39a93;
+    --primary: #d49672;
+    --primary-light: #362922;
+    --border: #383330;
+    --accent: #68a68c;
+    --danger: #e06666;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding-bottom: 85px; line-height: 1.5; }
+  
+  header {
+    background: var(--card); border-bottom: 1px solid var(--border);
+    padding: 14px 16px; position: sticky; top: 0; z-index: 50;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  header h1 { font-size: 1.2rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+  .header-actions { display: flex; gap: 8px; }
+  
+  button {
+    border: none; border-radius: 10px; padding: 9px 14px; font-size: 0.9rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: opacity 0.2s;
+  }
+  button:active { opacity: 0.75; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-secondary { background: var(--primary-light); color: var(--primary); }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn-danger { background: #fdeaea; color: var(--danger); }
+  .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; }
+  .btn-icon { padding: 7px; border-radius: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+
+  .container { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+  }
+  .book-header { display: flex; gap: 14px; }
+  .book-cover {
+    width: 72px; height: 108px; border-radius: 8px; object-fit: cover;
+    background: var(--primary-light); flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 1.8rem; color: var(--primary);
+  }
+  .book-info { flex: 1; min-width: 0; }
+  .book-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 2px; }
+  .book-author { font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
+  
+  .badge {
+    display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
+    background: var(--primary-light); color: var(--primary); margin-right: 4px; margin-bottom: 4px;
+  }
+  .badge-accent { background: #e3f1eb; color: var(--accent); }
+  
+  .progress-wrap { margin: 12px 0; }
+  .progress-bar { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); transition: width 0.3s; }
+  .progress-meta { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+  .char-toolbar { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 10px; flex-wrap: wrap; gap: 8px; }
+  .char-card {
+    border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px; margin-bottom: 8px;
+    background: var(--bg);
+  }
+  .char-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; cursor: pointer; }
+  .char-name { font-weight: 700; font-size: 0.95rem; }
+  .char-aliases { font-size: 0.8rem; color: var(--primary); font-style: italic; }
+  .char-body { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 0.88rem; display: none; }
+  .char-card.open .char-body { display: block; }
+  .char-tag { font-size: 0.75rem; background: var(--card); border: 1px solid var(--border); padding: 2px 7px; border-radius: 5px; display: inline-block; margin-bottom: 5px; }
+
+  nav.bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+    border-top: 1px solid var(--border); display: flex; justify-content: space-around;
+    padding: 8px 4px; z-index: 50;
+  }
+  .nav-item {
+    background: transparent; color: var(--muted); flex-direction: column; gap: 3px;
+    font-size: 0.72rem; padding: 4px 8px; border-radius: 8px; flex: 1;
+  }
+  .nav-item.active { color: var(--primary); font-weight: 700; background: var(--primary-light); }
+  .nav-icon { font-size: 1.2rem; }
+
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    z-index: 100; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal.active { display: flex; }
+  .modal-content {
+    background: var(--card); width: 100%; max-width: 520px; max-height: 90vh;
+    overflow-y: auto; border-radius: 16px; padding: 18px;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .form-group { margin-bottom: 12px; }
+  label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; padding: 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 0.95rem;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  
+  .filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; }
+  .chip {
+    padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 0.82rem; white-space: nowrap;
+  }
+  .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+  .stars { color: var(--star); font-size: 1.1rem; letter-spacing: 1px; }
+  .star-picker span { font-size: 1.7rem; cursor: pointer; color: var(--border); }
+  .star-picker span.filled { color: var(--star); }
+
+  #reader { width: 100%; border-radius: 10px; overflow: hidden; margin-bottom: 10px; display: none; }
+  .notes-box { background: var(--bg); padding: 10px; border-radius: 8px; font-size: 0.88rem; margin-top: 8px; white-space: pre-wrap; }
+  .empty-state { text-align: center; padding: 36px 16px; color: var(--muted); }
+  .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); padding: 12px; border-radius: 12px; text-align: center; }
+  .stat-val { font-size: 1.4rem; font-weight: 800; color: var(--primary); }
+  .stat-lbl { font-size: 0.78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📚 Ex-Libris</h1>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="toggleTheme()" title="Changer de thème">🌓</button>
+    <button class="btn-primary btn-sm" onclick="openBookModal()">+ Livre</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- ONGLET 1 : EN COURS (ACCUEIL IMMEDIAT) -->
+  <div id="sec-current" class="section active">
+    <div id="current-books-list"></div>
+  </div>
+
+  <!-- ONGLET 2 : BIBLIOTHEQUE -->
+  <div id="sec-library" class="section">
+    <div class="form-group">
+      <input type="text" id="search-lib" placeholder="🔍 Rechercher un titre, auteur, personnage..." oninput="renderLibrary()">
+    </div>
+    <div class="filters" id="status-filters">
+      <button class="chip active" onclick="setFilterStatus('all', this)">Tous</button>
+      <button class="chip" onclick="setFilterStatus('reading', this)">En cours</button>
+      <button class="chip" onclick="setFilterStatus('read', this)">Lus</button>
+      <button class="chip" onclick="setFilterStatus('to-read', this)">À lire</button>
+      <button class="chip" onclick="setFilterStatus('abandoned', this)">Abandonnés</button>
+    </div>
+    <div class="filters" id="year-filters"></div>
+    <div id="library-list"></div>
+  </div>
+
+  <!-- ONGLET 3 : NOTATIONS & STATS -->
+  <div id="sec-ratings" class="section">
+    <div class="stat-grid" id="stats-summary"></div>
+    <h3 style="margin-bottom:10px; font-size:1rem;">⭐ Classement par étoiles</h3>
+    <div id="ratings-list"></div>
+    <h3 style="margin:18px 0 10px; font-size:1rem;">✍️ Auteurs lus</h3>
+    <div id="authors-list" class="card"></div>
+  </div>
+
+  <!-- ONGLET 4 : MENU & SAUVEGARDE -->
+  <div id="sec-menu" class="section">
+    <div class="card">
+      <h3 style="margin-bottom:8px;">💾 Sauvegarde & Restauration</h3>
+      <p style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">
+        Exportez vos livres et personnages en fichier JSON pour ne jamais rien perdre.
+      </p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn-primary" onclick="exportJSON()">⬇️ Exporter en JSON</button>
+        <button class="btn-secondary" onclick="document.getElementById('import-file').click()">⬆️ Importer un JSON</button>
+        <input type="file" id="import-file" accept=".json" style="display:none" onchange="importJSON(event)">
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:8px;">👥 Répertoire global des personnages</h3>
+      <input type="text" id="search-global-char" placeholder="Rechercher un personnage ou surnom..." oninput="renderGlobalChars()" style="margin-bottom:10px;">
+      <div id="global-chars-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- NAVIGATION BAS -->
+<nav class="bottom-nav">
+  <button class="nav-item active" onclick="switchTab('current', this)">
+    <span class="nav-icon">📖</span>En cours
+  </button>
+  <button class="nav-item" onclick="switchTab('library', this)">
+    <span class="nav-icon">📚</span>Bibliothèque
+  </button>
+  <button class="nav-item" onclick="switchTab('ratings', this)">
+    <span class="nav-icon">⭐</span>Notes
+  </button>
+  <button class="nav-item" onclick="switchTab('menu', this)">
+    <span class="nav-icon">⚙️</span>Menu & JSON
+  </button>
+</nav>
+
+<!-- MODAL AJOUT / MODIF LIVRE -->
+<div id="book-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="book-modal-title">Ajouter un livre</h3>
+      <button class="btn-icon" onclick="closeModal('book-modal')">✕</button>
+    </div>
+
+    <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <button type="button" class="btn-secondary btn-sm" onclick="toggleScanner()">📷 Scanner code-barres</button>
+      <button type="button" class="btn-secondary btn-sm" onclick="searchBookOnline()">🌐 Remplir via Internet</button>
+    </div>
+    <div id="reader"></div>
+
+    <div class="form-group">
+      <label>Code ISBN (ou scanné)</label>
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="b-isbn" placeholder="Ex: 9782253003229">
+        <button type="button" class="btn-outline btn-sm" onclick="fetchByISBN(document.getElementById('b-isbn').value)">Chercher ISBN</button>
+      </div>
+    </div>
+
+    <input type="hidden" id="b-id">
+    <div class="form-group">
+      <label>Titre du livre *</label>
+      <input type="text" id="b-title" placeholder="Ex: La Passe-Miroir">
+    </div>
+    <div class="form-group">
+      <label>Auteur(s)</label>
+      <input type="text" id="b-author" placeholder="Ex: Christelle Dabos">
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label>Statut</label>
+        <select id="b-status" onchange="toggleAbandonedField()">
+          <option value="reading">📖 En cours</option>
+          <option value="read">✅ Lu</option>
+          <option value="to-read">🔖 À lire</option>
+          <option value="abandoned">⛔ Abandonné</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Année de lecture</label>
+        <input type="number" id="b-year" placeholder="2027">
+      </div>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label>Page actuelle</label>
+        <input type="number" id="b-current-page" value="0">
+      </div>
+      <div class="form-group">
+        <label>Total pages</label>
+        <input type="number" id="b-total-pages" value="0">
+      </div>
+    </div>
+    <div class="form-group" id="abandon-group" style="display:none;">
+      <label>Raison de l'abandon (optionnel)</label>
+      <input type="text" id="b-abandon-reason" placeholder="Ex: Rythme trop lent page 120">
+    </div>
+    <div class="form-group">
+      <label>Note (Étoiles)</label>
+      <div class="star-picker" id="b-stars">
+        <span onclick="setRating(1)">★</span><span onclick="setRating(2)">★</span><span onclick="setRating(3)">★</span><span onclick="setRating(4)">★</span><span onclick="setRating(5)">★</span>
+      </div>
+      <input type="hidden" id="b-rating" value="0">
+    </div>
+    <div class="form-group">
+      <label>URL Couverture (auto ou manuelle)</label>
+      <input type="text" id="b-cover" placeholder="https://...">
+    </div>
+    <div class="form-group">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <label style="margin:0;">Résumé du livre</label>
+        <button type="button" class="btn-sm btn-outline" onclick="fetchSummaryOnly()">🌐 Chercher résumé web</button>
+      </div>
+      <textarea id="b-summary" placeholder="Synopsis du livre..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>Mes notes personnelles & citations</label>
+      <textarea id="b-notes" placeholder="Vos impressions, théories, citations marquantes..."></textarea>
+    </div>
+
+    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px;">
+      <button type="button" class="btn-outline" onclick="closeModal('book-modal')">Annuler</button>
+      <button type="button" class="btn-primary" onclick="saveBook()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL AJOUT / MODIF PERSONNAGE -->
+<div id="char-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="char-modal-title">Ajouter un personnage</h3>
+      <button class="btn-icon" onclick="closeModal('char-modal')">✕</button>
+    </div>
+    <input type="hidden" id="c-book-id">
+    <input type="hidden" id="c-id">
+    <div class="form-group">
+      <label>Nom principal *</label>
+      <input type="text" id="c-name" placeholder="Ex: Sand dan Glokta">
+    </div>
+    <div class="form-group">
+      <label>Autres noms / Surnoms / Titres</label>
+      <input type="text" id="c-aliases" placeholder="Ex: L'Inquisiteur, Le Boiteux (séparés par des virgules)">
+    </div>
+    <div class="form-group">
+      <label>Particularités (physique, pouvoirs, camp, liens)</label>
+      <input type="text" id="c-traits" placeholder="Ex: Boiteux, cynique, travaille pour l'Inquisition">
+    </div>
+    <div class="form-group">
+      <label>Description & Rôle dans l'histoire</label>
+      <textarea id="c-desc" placeholder="Notes sur son évolution, ses secrets..."></textarea>
+    </div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button type="button" class="btn-outline" onclick="closeModal('char-modal')">Annuler</button>
+      <button type="button" class="btn-primary" onclick="saveCharacter()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let books = JSON.parse(localStorage.getItem('exlibris_books_v3') || '[]');
+let filterStatus = 'all';
+let filterYear = 'all';
+let html5QrCode = null;
+let expandAllState = {};
+
+// Migration éventuelle depuis d'anciennes clés
+if (books.length === 0) {
+  const old = localStorage.getItem('books') || localStorage.getItem('carnet_books');
+  if (old) {
+    try { books = JSON.parse(old); saveStore(); } catch(e){}
+  }
+}
+
+function saveStore() {
+  localStorage.setItem('exlibris_books_v3', JSON.stringify(books));
+}
+
+function toggleTheme() {
+  const cur = document.body.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.body.setAttribute('data-theme', next);
+  localStorage.setItem('exlibris_theme', next);
+}
+if (localStorage.getItem('exlibris_theme') === 'dark') {
+  document.body.setAttribute('data-theme', 'dark');
+}
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('sec-' + tab).classList.add('active');
+  if (el) el.classList.add('active');
+  if (tab === 'current') renderCurrent();
+  if (tab === 'library') renderLibrary();
+  if (tab === 'ratings') renderRatings();
+  if (tab === 'menu') renderGlobalChars();
+}
+
+function renderStars(n) {
+  n = parseInt(n) || 0;
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
+}
+
+function renderBookCard(book, isCurrentView = false) {
+  const chars = book.characters || [];
+  const pct = book.totalPages > 0 ? Math.min(100, Math.round((book.currentPage / book.totalPages) * 100)) : 0;
+  const isAllExpanded = !!expandAllState[book.id];
+
+  const statusLabels = {
+    'reading': '📖 En cours',
+    'read': '✅ Lu',
+    'to-read': '🔖 À lire',
+    'abandoned': '⛔ Abandonné'
+  };
+
+  let charsHTML = chars.map(c => `
+    <div class="char-card ${isAllExpanded ? 'open' : ''}" id="char-${c.id}">
+      <div class="char-top" onclick="document.getElementById('char-${c.id}').classList.toggle('open')">
+        <div>
+          <div class="char-name">${esc(c.name)}</div>
+          ${c.aliases ? `<div class="char-aliases">Alias : ${esc(c.aliases)}</div>` : ''}
+        </div>
+        <div style="display:flex; gap:5px;" onclick="event.stopPropagation()">
+          <button class="btn-icon btn-sm" onclick="openCharModal('${book.id}', '${c.id}')" title="Modifier">✏️</button>
+          <button class="btn-icon btn-sm" onclick="deleteCharacter('${book.id}', '${c.id}')" title="Supprimer">🗑️</button>
+        </div>
+      </div>
+      <div class="char-body">
+        ${c.traits ? `<div class="char-tag">✨ ${esc(c.traits)}</div>` : ''}
+        <div>${esc(c.desc || 'Aucune description.')}</div>
+      </div>
+    </div>
+  `).join('');
+
+  return `
+    <div class="card">
+      <div class="book-header">
+        ${book.cover ? `<img src="${esc(book.cover)}" class="book-cover" onerror="this.style.display='none'">` : `<div class="book-cover">📘</div>`}
+        <div class="book-info">
+          <div class="book-title">${esc(book.title)}</div>
+          <div class="book-author">${esc(book.author || 'Auteur inconnu')}</div>
+          <div>
+            <span class="badge">${statusLabels[book.status] || book.status}</span>
+            ${book.year ? `<span class="badge">${esc(book.year)}</span>` : ''}
+            <span class="badge badge-accent">👥 ${chars.length} personnage${chars.length > 1 ? 's' : ''}</span>
+          </div>
+          ${book.rating > 0 ? `<div class="stars">${renderStars(book.rating)}</div>` : ''}
+        </div>
+      </div>
+
+      ${book.status === 'abandoned' && book.abandonReason ? `<div class="notes-box" style="color:var(--danger);">⛔ Arrêté p.${book.currentPage || '?'} : ${esc(book.abandonReason)}</div>` : ''}
+
+      ${(book.totalPages > 0 || book.status === 'reading') ? `
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+          <div class="progress-meta">
+            <span>Page ${book.currentPage || 0} / ${book.totalPages || '?'} (${pct}%)</span>
+            ${isCurrentView ? `<button class="btn-sm btn-outline" onclick="quickUpdatePage('${book.id}')">✏️ Page</button>` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+        <button class="btn-primary btn-sm" onclick="openCharModal('${book.id}')">+ Personnage</button>
+        <button class="btn-secondary btn-sm" onclick="openBookModal('${book.id}')">✏️ Modifier</button>
+        <button class="btn-outline btn-sm" onclick="exportBookPDF('${book.id}')">📄 PDF</button>
+        <button class="btn-danger btn-sm" onclick="deleteBook('${book.id}')">🗑️</button>
+      </div>
+
+      ${book.summary ? `
+        <details style="margin-top:10px;" ${isCurrentView ? '' : ''}>
+          <summary style="font-size:0.85rem; font-weight:600; cursor:pointer; color:var(--primary);">📜 Résumé du livre</summary>
+          <div class="notes-box">${esc(book.summary)}</div>
+        </details>
+      ` : ''}
+
+      ${book.notes ? `
+        <details style="margin-top:8px;" ${isCurrentView ? 'open' : ''}>
+          <summary style="font-size:0.85rem; font-weight:600; cursor:pointer; color:var(--accent);">📝 Mes notes personnelles</summary>
+          <div class="notes-box">${esc(book.notes)}</div>
+        </details>
+      ` : ''}
+
+      ${chars.length > 0 ? `
+        <div class="char-toolbar">
+          <strong style="font-size:0.9rem;">Personnages (${chars.length})</strong>
+          <button class="btn-outline btn-sm" onclick="toggleExpandAll('${book.id}')">
+            ${isAllExpanded ? '🔼 Tout replier' : '🔽 Tout déplier'}
+          </button>
+        </div>
+        <div>${charsHTML}</div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderCurrent() {
+  const list = document.getElementById('current-books-list');
+  const current = books.filter(b => b.status === 'reading');
+  if (current.length === 0) {
+    list.innerHTML = `
+      <div class="empty-state card">
+        <div style="font-size:2.5rem; margin-bottom:8px;">📖</div>
+        <h3>Aucune lecture en cours</h3>
+        <p style="font-size:0.9rem; margin:8px 0 16px;">Ajoutez le livre que vous lisez en ce moment pour suivre vos personnages et notes directement ici.</p>
+        <button class="btn-primary" onclick="openBookModal()">+ Commencer un livre</button>
+      </div>`;
+    return;
+  }
+  list.innerHTML = current.map(b => renderBookCard(b, true)).join('');
+}
+
+function renderLibrary() {
+  const q = (document.getElementById('search-lib').value || '').toLowerCase();
+  const years = [...new Set(books.map(b => b.year).filter(Boolean))].sort((a,b) => b - a);
+  document.getElementById('year-filters').innerHTML =
+    `<button class="chip ${filterYear === 'all' ? 'active' : ''}" onclick="setFilterYear('all')">Toutes années</button>` +
+    years.map(y => `<button class="chip ${filterYear == y ? 'active' : ''}" onclick="setFilterYear('${y}')">${y}</button>`).join('');
+
+  const filtered = books.filter(b => {
+    if (filterStatus !== 'all' && b.status !== filterStatus) return false;
+    if (filterYear !== 'all' && String(b.year) !== String(filterYear)) return false;
+    if (q) {
+      const inBook = (b.title + ' ' + b.author + ' ' + (b.notes||'')).toLowerCase().includes(q);
+      const inChars = (b.characters || []).some(c => (c.name + ' ' + (c.aliases||'') + ' ' + (c.traits||'')).toLowerCase().includes(q));
+      return inBook || inChars;
+    }
+    return true;
+  });
+
+  const list = document.getElementById('library-list');
+  if (filtered.length === 0) {
+    list.innerHTML = `<div class="empty-state">Aucun livre trouvé pour ces filtres.</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(b => renderBookCard(b, false)).join('');
+}
+
+function setFilterStatus(st, btn) {
+  filterStatus = st;
+  document.querySelectorAll('#status-filters .chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  renderLibrary();
+}
+
+function setFilterYear(y) {
+  filterYear = y;
+  renderLibrary();
+}
+
+function renderRatings() {
+  const readBooks = books.filter(b => b.status === 'read');
+  const totalChars = books.reduce((acc, b) => acc + (b.characters ? b.characters.length : 0), 0);
+  const totalPages = readBooks.reduce((acc, b) => acc + (parseInt(b.totalPages) || 0), 0);
+
+  document.getElementById('stats-summary').innerHTML = `
+    <div class="stat-card"><div class="stat-val">${readBooks.length}</div><div class="stat-lbl">Livres lus</div></div>
+    <div class="stat-card"><div class="stat-val">${totalChars}</div><div class="stat-lbl">Personnages</div></div>
+    <div class="stat-card"><div class="stat-val">${totalPages}</div><div class="stat-lbl">Pages lues</div></div>
+    <div class="stat-card"><div class="stat-val">${books.filter(b=>b.status==='abandoned').length}</div><div class="stat-lbl">Abandonnés</div></div>
+  `;
+
+  const rated = [...books].filter(b => b.rating > 0).sort((a,b) => b.rating - a.rating);
+  document.getElementById('ratings-list').innerHTML = rated.length ? rated.map(b => `
+    <div class="card" style="padding:12px; display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-weight:700;">${esc(b.title)}</div>
+        <div style="font-size:0.82rem; color:var(--muted);">${esc(b.author || '')} ${b.year ? '('+b.year+')' : ''}</div>
+      </div>
+      <div class="stars">${renderStars(b.rating)}</div>
+    </div>
+  `).join('') : `<div class="empty-state">Aucun livre noté pour le moment.</div>`;
+
+  const authorCounts = {};
+  books.forEach(b => {
+    if (b.author) authorCounts[b.author] = (authorCounts[b.author] || 0) + 1;
+  });
+  const sortedAuthors = Object.entries(authorCounts).sort((a,b) => b[1] - a[1]);
+  document.getElementById('authors-list').innerHTML = sortedAuthors.length ? sortedAuthors.map(([a, c]) => `
+    <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);">
+      <span>${esc(a)}</span><strong>${c} livre${c>1?'s':''}</strong>
+    </div>
+  `).join('') : `<span style="color:var(--muted); font-size:0.85rem;">Aucun auteur enregistré.</span>`;
+}
+
+function renderGlobalChars() {
+  const q = (document.getElementById('search-global-char').value || '').toLowerCase();
+  let all = [];
+  books.forEach(b => {
+    (b.characters || []).forEach(c => {
+      if (!q || (c.name + ' ' + (c.aliases||'') + ' ' + (c.traits||'') + ' ' + b.title).toLowerCase().includes(q)) {
+        all.push({ ...c, bookTitle: b.title });
+      }
+    });
+  });
+  document.getElementById('global-chars-list').innerHTML = all.length ? all.map(c => `
+    <div style="padding:8px 0; border-bottom:1px solid var(--border);">
+      <div style="font-weight:700;">${esc(c.name)} <span style="font-weight:400; font-size:0.8rem; color:var(--primary);">(${esc(c.bookTitle)})</span></div>
+      ${c.aliases ? `<div style="font-size:0.8rem; font-style:italic;">Alias : ${esc(c.aliases)}</div>` : ''}
+      ${c.traits ? `<div style="font-size:0.8rem; color:var(--muted);">${esc(c.traits)}</div>` : ''}
+    </div>
+  `).join('') : `<div style="color:var(--muted); font-size:0.85rem;">Aucun personnage trouvé.</div>`;
+}
+
+function toggleExpandAll(bookId) {
+  expandAllState[bookId] = !expandAllState[bookId];
+  renderCurrent();
+  renderLibrary();
+}
+
+function quickUpdatePage(bookId) {
+  const b = books.find(x => x.id === bookId);
+  if (!b) return;
+  const p = prompt("Nouvelle page actuelle :", b.currentPage || 0);
+  if (p !== null && !isNaN(p)) {
+    b.currentPage = parseInt(p);
+    if (b.totalPages > 0 && b.currentPage >= b.totalPages) {
+      if (confirm("Vous avez atteint la fin du livre ! Le marquer comme 'Lu' ?")) {
+        b.status = 'read';
+      }
+    }
+    saveStore();
+    renderCurrent();
+  }
+}
+
+// GESTION MODALS LIVRE
+function openBookModal(id = null) {
+  document.getElementById('book-modal').classList.add('active');
+  stopScanner();
+  if (id) {
+    const b = books.find(x => x.id === id);
+    document.getElementById('book-modal-title').innerText = "Modifier le livre";
+    document.getElementById('b-id').value = b.id;
+    document.getElementById('b-isbn').value = b.isbn || '';
+    document.getElementById('b-title').value = b.title;
+    document.getElementById('b-author').value = b.author || '';
+    document.getElementById('b-status').value = b.status || 'reading';
+    document.getElementById('b-year').value = b.year || new Date().getFullYear();
+    document.getElementById('b-current-page').value = b.currentPage || 0;
+    document.getElementById('b-total-pages').value = b.totalPages || 0;
+    document.getElementById('b-abandon-reason').value = b.abandonReason || '';
+    document.getElementById('b-cover').value = b.cover || '';
+    document.getElementById('b-summary').value = b.summary || '';
+    document.getElementById('b-notes').value = b.notes || '';
+    setRating(b.rating || 0);
+  } else {
+    document.getElementById('book-modal-title').innerText = "Ajouter un livre";
+    document.getElementById('b-id').value = '';
+    document.getElementById('b-isbn').value = '';
+    document.getElementById('b-title').value = '';
+    document.getElementById('b-author').value = '';
+    document.getElementById('b-status').value = 'reading';
+    document.getElementById('b-year').value = new Date().getFullYear();
+    document.getElementById('b-current-page').value = 0;
+    document.getElementById('b-total-pages').value = 0;
+    document.getElementById('b-abandon-reason').value = '';
+    document.getElementById('b-cover').value = '';
+    document.getElementById('b-summary').value = '';
+    document.getElementById('b-notes').value = '';
+    setRating(0);
+  }
+  toggleAbandonedField();
+}
+
+function toggleAbandonedField() {
+  const st = document.getElementById('b-status').value;
+  document.getElementById('abandon-group').style.display = st === 'abandoned' ? 'block' : 'none';
+}
+
+function setRating(n) {
+  document.getElementById('b-rating').value = n;
+  const stars = document.querySelectorAll('#b-stars span');
+  stars.forEach((s, idx) => s.classList.toggle('filled', idx < n));
+}
+
+function saveBook() {
+  const title = document.getElementById('b-title').value.trim();
+  if (!title) return alert("Le titre du livre est obligatoire.");
+  const id = document.getElementById('b-id').value;
+  const data = {
+    id: id || 'book_' + Date.now(),
+    isbn: document.getElementById('b-isbn').value.trim(),
+    title,
+    author: document.getElementById('b-author').value.trim(),
+    status: document.getElementById('b-status').value,
+    year: document.getElementById('b-year').value.trim(),
+    currentPage: parseInt(document.getElementById('b-current-page').value) || 0,
+    totalPages: parseInt(document.getElementById('b-total-pages').value) || 0,
+    abandonReason: document.getElementById('b-abandon-reason').value.trim(),
+    rating: parseInt(document.getElementById('b-rating').value) || 0,
+    cover: document.getElementById('b-cover').value.trim(),
+    summary: document.getElementById('b-summary').value.trim(),
+    notes: document.getElementById('b-notes').value.trim(),
+    characters: id ? (books.find(x => x.id === id).characters || []) : []
+  };
+
+  if (id) {
+    const idx = books.findIndex(x => x.id === id);
+    books[idx] = data;
+  } else {
+    books.unshift(data);
+  }
+  saveStore();
+  closeModal('book-modal');
+  renderCurrent();
+  renderLibrary();
+}
+
+function deleteBook(id) {
+  if (confirm("Supprimer définitivement ce livre et ses personnages ?")) {
+    books = books.filter(b => b.id !== id);
+    saveStore();
+    renderCurrent();
+    renderLibrary();
+  }
+}
+
+// GESTION PERSONNAGES
+function openCharModal(bookId, charId = null) {
+  document.getElementById('char-modal').classList.add('active');
+  document.getElementById('c-book-id').value = bookId;
+  if (charId) {
+    const b = books.find(x => x.id === bookId);
+    const c = b.characters.find(x => x.id === charId);
+    document.getElementById('char-modal-title').innerText = "Modifier le personnage";
+    document.getElementById('c-id').value = c.id;
+    document.getElementById('c-name').value = c.name;
+    document.getElementById('c-aliases').value = c.aliases || '';
+    document.getElementById('c-traits').value = c.traits || '';
+    document.getElementById('c-desc').value = c.desc || '';
+  } else {
+    document.getElementById('char-modal-title').innerText = "Ajouter un personnage";
+    document.getElementById('c-id').value = '';
+    document.getElementById('c-name').value = '';
+    document.getElementById('c-aliases').value = '';
+    document.getElementById('c-traits').value = '';
+    document.getElementById('c-desc').value = '';
+  }
+}
+
+function saveCharacter() {
+  const bookId = document.getElementById('c-book-id').value;
+  const charId = document.getElementById('c-id').value;
+  const name = document.getElementById('c-name').value.trim();
+  if (!name) return alert("Le nom du personnage est obligatoire.");
+
+  const b = books.find(x => x.id === bookId);
+  if (!b.characters) b.characters = [];
+
+  const charData = {
+    id: charId || 'char_' + Date.now(),
+    name,
+    aliases: document.getElementById('c-aliases').value.trim(),
+    traits: document.getElementById('c-traits').value.trim(),
+    desc: document.getElementById('c-desc').value.trim()
+  };
+
+  if (charId) {
+    const idx = b.characters.findIndex(x => x.id === charId);
+    b.characters[idx] = charData;
+  } else {
+    b.characters.push(charData);
+  }
+  saveStore();
+  closeModal('char-modal');
+  renderCurrent();
+  renderLibrary();
+}
+
+function deleteCharacter(bookId, charId) {
+  if (confirm("Supprimer ce personnage ?")) {
+    const b = books.find(x => x.id === bookId);
+    b.characters = b.characters.filter(c => c.id !== charId);
+    saveStore();
+    renderCurrent();
+    renderLibrary();
+  }
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+  if (id === 'book-modal') stopScanner();
+}
+
+// SCANNER CODE-BARRES & RECHERCHE MULTI-BASES (Google Books + Open Library + BnF)
+function toggleScanner() {
+  const readerEl = document.getElementById('reader');
+  if (readerEl.style.display === 'block') {
+    stopScanner();
+    return;
+  }
+  readerEl.style.display = 'block';
+  html5QrCode = new Html5Qrcode("reader");
+  html5QrCode.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 250, height: 150 } },
+    (decodedText) => {
+      stopScanner();
+      document.getElementById('b-isbn').value = decodedText;
+      fetchByISBN(decodedText);
+    },
+    () => {}
+  ).catch(err => {
+    alert("Impossible d'accéder à la caméra. Vérifiez les autorisations du navigateur ou saisissez l'ISBN manuellement.");
+    readerEl.style.display = 'none';
+  });
+}
+
+function stopScanner() {
+  const readerEl = document.getElementById('reader');
+  if (html5QrCode) {
+    html5QrCode.stop().then(() => {
+      html5QrCode.clear();
+      html5QrCode = null;
+    }).catch(() => {});
+  }
+  readerEl.style.display = 'none';
+}
+
+async function fetchByISBN(rawIsbn) {
+  const isbn = (rawIsbn || '').replace(/[^0-9X]/gi, '');
+  if (!isbn) return alert("Veuillez saisir ou scanner un code ISBN valide.");
+
+  let found = false;
+
+  // 1. Essai Google Books
+  try {
+    const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+    const data = await res.json();
+    if (data.items && data.items.length > 0) {
+      const info = data.items[0].volumeInfo;
+      fillBookForm(
+        info.title,
+        info.authors ? info.authors.join(', ') : '',
+        info.pageCount || 0,
+        info.imageLinks ? info.imageLinks.thumbnail.replace('http:', 'https:') : '',
+        info.description || ''
+      );
+      found = true;
+    }
+  } catch (e) {}
+
+  // 2. Essai Open Library si non trouvé
+  if (!found) {
+    try {
+      const resOL = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
+      const dataOL = await resOL.json();
+      const key = `ISBN:${isbn}`;
+      if (dataOL[key]) {
+        const info = dataOL[key];
+        fillBookForm(
+          info.title || '',
+          info.authors ? info.authors.map(a => a.name).join(', ') : '',
+          info.number_of_pages || 0,
+          info.cover ? (info.cover.medium || info.cover.large || '') : '',
+          typeof info.notes === 'string' ? info.notes : ''
+        );
+        found = true;
+      }
+    } catch (e) {}
+  }
+
+  // 3. Essai BnF (Bibliothèque nationale de France) via SRU XML si toujours non trouvé
+  if (!found) {
+    try {
+      const bnfUrl = `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.isbn%20adj%20%22${isbn}%22&recordSchema=dublincore`;
+      const resBnf = await fetch(bnfUrl);
+      const xmlText = await resBnf.text();
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(xmlText, "text/xml");
+      const titleNode = xml.getElementsByTagName("dc:title")[0];
+      const creatorNode = xml.getElementsByTagName("dc:creator")[0];
+      const descNode = xml.getElementsByTagName("dc:description")[0];
+      if (titleNode && titleNode.textContent) {
+        const cleanTitle = titleNode.textContent.split('/')[0].trim();
+        const cleanAuthor = creatorNode ? creatorNode.textContent.replace(/\s*\(.*?\)\s*/g, '').trim() : '';
+        fillBookForm(
+          cleanTitle,
+          cleanAuthor,
+          0,
+          `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`,
+          descNode ? descNode.textContent : ''
+        );
+        found = true;
+      }
+    } catch (e) {}
+  }
+
+  if (!found) {
+    alert(`Livre introuvable automatiquement pour l'ISBN ${isbn}. Vous pouvez saisir son titre et cliquer sur "Remplir via Internet".`);
+  }
+}
+
+function fillBookForm(title, author, pages, cover, summary) {
+  if (title) document.getElementById('b-title').value = title;
+  if (author) document.getElementById('b-author').value = author;
+  if (pages) document.getElementById('b-total-pages').value = pages;
+  if (cover) document.getElementById('b-cover').value = cover;
+  if (summary && !document.getElementById('b-summary').value) {
+    document.getElementById('b-summary').value = summary;
+  }
+}
+
+async function searchBookOnline() {
+  const title = document.getElementById('b-title').value.trim();
+  const author = document.getElementById('b-author').value.trim();
+  if (!title) return alert("Tapez d'abord le titre du livre pour lancer la recherche.");
+  const q = encodeURIComponent(title + (author ? ' ' + author : ''));
+  try {
+    const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&langRestrict=fr&maxResults=1`);
+    const data = await res.json();
+    if (data.items && data.items.length > 0) {
+      const info = data.items[0].volumeInfo;
+      fillBookForm(
+        info.title,
+        info.authors ? info.authors.join(', ') : author,
+        info.pageCount || 0,
+        info.imageLinks ? info.imageLinks.thumbnail.replace('http:', 'https:') : '',
+        info.description || ''
+      );
+    } else {
+      alert("Aucun résultat trouvé sur Internet pour ce titre.");
+    }
+  } catch (e) {
+    alert("Erreur de connexion lors de la recherche.");
+  }
+}
+
+async function fetchSummaryOnly() {
+  const title = document.getElementById('b-title').value.trim();
+  if (!title) return alert("Indiquez le titre du livre d'abord.");
+  const q = encodeURIComponent(title + ' ' + (document.getElementById('b-author').value || ''));
+  try {
+    const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=3`);
+    const data = await res.json();
+    const withDesc = (data.items || []).find(i => i.volumeInfo && i.volumeInfo.description);
+    if (withDesc) {
+      document.getElementById('b-summary').value = withDesc.volumeInfo.description;
+    } else {
+      alert("Aucun résumé disponible en ligne pour ce titre.");
+    }
+  } catch (e) {
+    alert("Impossible de récupérer le résumé.");
+  }
+}
+
+// EXPORT PDF
+function exportBookPDF(bookId) {
+  const b = books.find(x => x.id === bookId);
+  if (!b) return;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  let y = 20;
+
+  doc.setFontSize(18);
+  doc.text(b.title, 15, y);
+  y += 8;
+
+  doc.setFontSize(12);
+  doc.setTextColor(100);
+  doc.text(`Auteur : ${b.author || 'Inconnu'} | Année : ${b.year || '-'} | Note : ${b.rating || 0}/5`, 15, y);
+  y += 10;
+
+  doc.setTextColor(0);
+  if (b.summary) {
+    doc.setFontSize(13);
+    doc.text("Résumé :", 15, y);
+    y += 6;
+    doc.setFontSize(10);
+    const splitSum = doc.splitTextToSize(b.summary, 180);
+    doc.text(splitSum, 15, y);
+    y += splitSum.length * 5 + 8;
+  }
+
+  if (b.notes) {
+    if (y > 250) { doc.addPage(); y = 20; }
+    doc.setFontSize(13);
+    doc.text("Notes personnelles :", 15, y);
+    y += 6;
+    doc.setFontSize(10);
+    const splitNotes = doc.splitTextToSize(b.notes, 180);
+    doc.text(splitNotes, 15, y);
+    y += splitNotes.length * 5 + 8;
+  }
+
+  if (b.characters && b.characters.length > 0) {
+    if (y > 240) { doc.addPage(); y = 20; }
+    doc.setFontSize(13);
+    doc.text(`Personnages (${b.characters.length}) :`, 15, y);
+    y += 7;
+    b.characters.forEach(c => {
+      if (y > 265) { doc.addPage(); y = 20; }
+      doc.setFontSize(11);
+      doc.setFont(undefined, 'bold');
+      doc.text(`• ${c.name}${c.aliases ? ' (' + c.aliases + ')' : ''}`, 15, y);
+      y += 5;
+      doc.setFont(undefined, 'normal');
+      doc.setFontSize(10);
+      const details = [c.traits, c.desc].filter(Boolean).join(' — ');
+      if (details) {
+        const splitC = doc.splitTextToSize(details, 175);
+        doc.text(splitC, 20, y);
+        y += splitC.length * 5 + 4;
+      } else {
+        y += 3;
+      }
+    });
+  }
+
+  doc.save(`${b.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_fiche.pdf`);
+}
+
+// EXPORT / IMPORT JSON
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(books, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `exlibris_sauvegarde_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+}
+
+function importJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const imported = JSON.parse(e.target.result);
+      if (Array.isArray(imported)) {
+        books = imported;
+        saveStore();
+        renderCurrent();
+        alert(`Importation réussie : ${books.length} livre(s) chargé(s) !`);
+      } else {
+        alert("Format de fichier JSON invalide.");
+      }
+    } catch (err) {
+      alert("Erreur lors de la lecture du fichier JSON.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+renderCurrent();
+</script>
+</body>
+</html>
